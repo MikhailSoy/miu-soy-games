@@ -1,0 +1,958 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>打雪仗</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    background: #0b1e3a;
+    color: #fff;
+    min-height: 100dvh;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+    overflow-x: hidden;
+    user-select: none;
+  }
+  button { font-family: inherit; cursor: pointer; }
+
+  .stage {
+    position: relative;
+    max-width: 560px;
+    margin: 0 auto;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(180deg, #16305e 0%, #274b84 34%, #7fa8cf 58%, #d9ecf7 72%, #eef7fc 100%);
+    overflow: hidden;
+    box-shadow: 0 0 60px rgba(0,0,0,.45);
+  }
+  @media (min-width: 700px) {
+    body { background: radial-gradient(1200px 700px at 50% -10%, #1d3f73, #081630 70%); }
+    .stage { min-height: 100dvh; }
+  }
+
+  /* ---------- HUD ---------- */
+  .hud {
+    position: relative; z-index: 6;
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: start;
+    gap: 8px; padding: 14px 14px 0;
+  }
+  .side { display: flex; flex-direction: column; gap: 5px; }
+  .side.right { align-items: flex-end; text-align: right; }
+  .side .name {
+    font-family: "ZCOOL KuaiLe", "PingFang SC", sans-serif;
+    font-size: 19px; letter-spacing: 2px; text-shadow: 0 2px 0 rgba(10,30,60,.55);
+  }
+  .side .name small { font-size: 11px; letter-spacing: 0; opacity: .85; margin-left: 4px; }
+  .hearts { display: flex; gap: 5px; }
+  .heart {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffffff, #cfe6f5 70%, #a9cbe4);
+    box-shadow: inset 0 -3px 5px rgba(90,140,190,.45), 0 2px 4px rgba(10,30,60,.35);
+    position: relative; transition: all .35s;
+  }
+  .heart::after {
+    content: ""; position: absolute; left: 5px; top: 4px; width: 6px; height: 6px;
+    border-radius: 50%; background: rgba(255,255,255,.95);
+  }
+  .heart.lost {
+    background: radial-gradient(circle at 50% 55%, #8fb3cc, #5d7f9c 75%);
+    transform: scale(.78) rotate(18deg); opacity: .55; box-shadow: none;
+  }
+  .heart.lost::before {
+    content: "✕"; position: absolute; inset: 0; display: grid; place-items: center;
+    font-size: 13px; font-weight: 800; color: #dceef9; z-index: 1;
+  }
+  .heart.lost::after { display: none; }
+  .scorebox { text-align: center; padding-top: 1px; }
+  .scorebox .label { font-size: 11px; letter-spacing: 4px; opacity: .85; text-shadow: 0 1px 2px rgba(10,30,60,.6); }
+  .scorebox .score {
+    font-family: "ZCOOL KuaiLe", sans-serif; font-size: 34px; line-height: 1.05;
+    text-shadow: 0 3px 0 rgba(10,30,60,.55);
+  }
+  .scorebox .round { font-size: 11px; opacity: .9; text-shadow: 0 1px 2px rgba(10,30,60,.6); }
+  .streak {
+    display: inline-block; margin-top: 3px; padding: 1px 9px; border-radius: 999px;
+    background: #ff8a3d; color: #fff; font-size: 12px; font-weight: 800;
+    box-shadow: 0 2px 0 #c25e1c; opacity: 0; transform: scale(.6); transition: all .25s;
+  }
+  .streak.on { opacity: 1; transform: scale(1); }
+
+  .corner-btns { position: absolute; top: 108px; left: 12px; z-index: 7; display: flex; gap: 8px; }
+  .icon-btn {
+    width: 38px; height: 38px; border-radius: 50%; border: 2px solid rgba(255,255,255,.55);
+    background: rgba(16,42,78,.45); color: #fff; font-size: 16px; display: grid; place-items: center;
+    backdrop-filter: blur(3px);
+  }
+  .icon-btn:active { transform: scale(.92); }
+
+  /* ---------- Arena ---------- */
+  .arena { position: relative; flex: 1; min-height: 330px; z-index: 2; }
+  #snowCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+  .moon {
+    position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+    width: 54px; height: 54px; border-radius: 50%;
+    background: radial-gradient(circle at 38% 35%, #fffbe8, #f3e3ac 75%);
+    box-shadow: 0 0 34px 10px rgba(255,240,190,.35);
+  }
+  .scenery { position: absolute; inset: auto 0 0 0; width: 100%; height: 78%; z-index: 0; }
+  .ground {
+    position: absolute; left: -6%; right: -6%; bottom: -46px; height: 150px; z-index: 1;
+    background: radial-gradient(120% 100% at 50% 0%, #ffffff 55%, #d7ecf8 100%);
+    border-radius: 50% 50% 0 0;
+    box-shadow: inset 0 14px 22px rgba(160,200,235,.5);
+  }
+  .fort {
+    position: absolute; bottom: 26px; z-index: 3; width: 108px; height: 52px;
+    background:
+      radial-gradient(34px 20px at 22% 18%, #fff 60%, transparent 61%),
+      radial-gradient(40px 24px at 55% 8%, #fff 60%, transparent 61%),
+      radial-gradient(32px 18px at 84% 20%, #fff 60%, transparent 61%),
+      linear-gradient(180deg, #ffffff, #cfe7f6);
+    border-radius: 46px 46px 14px 14px;
+    box-shadow: inset 0 -10px 14px rgba(140,190,230,.55), 0 4px 8px rgba(90,140,190,.3);
+  }
+  .fort.left { left: 4%; }
+  .fort.right { right: 4%; }
+
+  .fighter { position: absolute; bottom: 46px; width: 146px; z-index: 4; }
+  .fighter.player { left: 7%; }
+  .fighter.enemy { right: 7%; }
+  @media (max-width: 380px) {
+    .fighter { width: 114px; }
+    .fighter.player { left: 4%; } .fighter.enemy { right: 4%; }
+    .fort { width: 92px; }
+  }
+  .fighter .body { transition: transform .45s cubic-bezier(.34,1.4,.5,1); transform-origin: 50% 92%; position: relative; }
+  .fighter svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .fighter.enemy svg { transform: scaleX(-1); }
+  .fighter .shadow {
+    position: absolute; left: 12%; right: 12%; bottom: -8px; height: 14px;
+    background: radial-gradient(50% 50% at 50% 50%, rgba(90,140,190,.4), transparent 70%);
+    border-radius: 50%;
+  }
+  /* idle bob */
+  .fighter.idle .body { animation: bob 1.6s ease-in-out infinite; }
+  .fighter.enemy.idle .body { animation-delay: .45s; }
+  @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+  /* anticipation crouch */
+  .fighter.ready .body { animation: crouch .38s ease-in-out infinite alternate; }
+  @keyframes crouch { from { transform: translateY(2px) scaleY(.96); } to { transform: translateY(7px) scaleY(.9); } }
+  /* poses */
+  .fighter.player.pose-pick .body { transform: rotate(17deg) translateY(13px); }
+  .fighter.enemy.pose-pick .body { transform: rotate(-17deg) translateY(13px); }
+  .fighter.player.pose-dodge .body { transform: translateX(-36px) rotate(-13deg) translateY(6px) scaleY(.93); }
+  .fighter.enemy.pose-dodge .body { transform: translateX(36px) rotate(13deg) translateY(6px) scaleY(.93); }
+  .fighter.player.pose-attack .body { transform: rotate(7deg) translateY(-3px); }
+  .fighter.enemy.pose-attack .body { transform: rotate(-7deg) translateY(-3px); }
+  .fighter .arm { transform-origin: 88px 96px; }
+  .fighter.pose-attack .arm { animation: throwArm .5s ease-out; }
+  .fighter.pose-pick .arm { animation: scoopArm .55s ease-in-out; }
+  @keyframes throwArm {
+    0% { transform: rotate(38deg); } 45% { transform: rotate(-72deg); } 100% { transform: rotate(-30deg); }
+  }
+  @keyframes scoopArm {
+    0% { transform: rotate(0); } 50% { transform: rotate(58deg); } 100% { transform: rotate(20deg); }
+  }
+  .fighter.hit .body { animation: hitShake .55s ease-in-out; }
+  @keyframes hitShake {
+    0%,100% { transform: translateX(0) rotate(0); }
+    20% { transform: translateX(-7px) rotate(-6deg); }
+    45% { transform: translateX(6px) rotate(5deg); }
+    70% { transform: translateX(-4px) rotate(-3deg); }
+  }
+  .fighter.enemy.hit .body { animation-name: hitShakeR; }
+  @keyframes hitShakeR {
+    0%,100% { transform: translateX(0) rotate(0); }
+    20% { transform: translateX(7px) rotate(6deg); }
+    45% { transform: translateX(-6px) rotate(-5deg); }
+    70% { transform: translateX(4px) rotate(3deg); }
+  }
+  .fighter.winner .body { animation: winBounce .6s ease-in-out infinite; }
+  @keyframes winBounce { 0%,100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-16px) rotate(3deg); } }
+  .fighter.loser .body { transform: translateY(16px) rotate(9deg); opacity: .92; }
+  .fighter.enemy.loser .body { transform: translateY(16px) rotate(-9deg); }
+
+  .splat-face {
+    position: absolute; top: 9%; width: 56px; height: 56px; z-index: 3; opacity: 0; pointer-events: none;
+    background:
+      radial-gradient(20px 20px at 50% 50%, #fff 62%, transparent 63%),
+      radial-gradient(13px 13px at 18% 30%, #fff 62%, transparent 63%),
+      radial-gradient(15px 15px at 84% 26%, #fff 62%, transparent 63%),
+      radial-gradient(12px 12px at 76% 82%, #fff 62%, transparent 63%),
+      radial-gradient(11px 11px at 22% 80%, #fff 62%, transparent 63%);
+    filter: drop-shadow(0 2px 3px rgba(120,170,215,.6));
+  }
+  .fighter.player .splat-face { right: 6%; }
+  .fighter.enemy .splat-face { left: 6%; }
+  .splat-face.show { opacity: 1; animation: splatPop .3s ease-out; }
+  @keyframes splatPop { from { transform: scale(.3) rotate(-14deg); } to { transform: scale(1) rotate(4deg); } }
+
+  .move-tag {
+    position: absolute; top: -34px; left: 50%; transform: translateX(-50%) scale(.5);
+    padding: 3px 14px; border-radius: 999px; white-space: nowrap;
+    font-family: "ZCOOL KuaiLe", sans-serif; font-size: 17px; letter-spacing: 2px;
+    background: #fff; color: #1c4476; box-shadow: 0 3px 0 rgba(16,48,92,.35);
+    opacity: 0; transition: all .22s cubic-bezier(.34,1.6,.5,1); z-index: 6;
+  }
+  .move-tag.show { opacity: 1; transform: translateX(-50%) scale(1); }
+  .move-tag.win { background: #ffd23d; color: #7a4a00; }
+  .move-tag.lose { background: #b9d4ea; color: #47617d; }
+
+  .bubble {
+    position: absolute; top: -8px; right: 2%; z-index: 6; max-width: 196px;
+    background: rgba(255,255,255,.96); color: #23456e; font-size: 13.5px; line-height: 1.45;
+    padding: 8px 12px; border-radius: 14px 14px 3px 14px;
+    box-shadow: 0 4px 12px rgba(10,35,70,.3);
+    opacity: 0; transform: translateY(6px) scale(.92); transition: all .3s; pointer-events: none;
+  }
+  .bubble.show { opacity: 1; transform: none; }
+  .bubble b { color: #e2543e; }
+
+  .banner {
+    position: absolute; left: 50%; top: 30%; transform: translate(-50%,-50%) scale(.6) rotate(-3deg);
+    z-index: 8; text-align: center; pointer-events: none; opacity: 0; width: 94%;
+    transition: all .28s cubic-bezier(.34,1.6,.5,1);
+  }
+  .banner.show { opacity: 1; transform: translate(-50%,-50%) scale(1) rotate(-2deg); }
+  .banner .big {
+    font-family: "ZCOOL KuaiLe", sans-serif; font-size: clamp(34px, 10vw, 52px); letter-spacing: 3px;
+    text-shadow: 0 3px 0 #173a66, 0 6px 18px rgba(8,30,60,.55);
+  }
+  .banner.good .big { color: #ffd23d; }
+  .banner.bad .big { color: #ff7a66; }
+  .banner.tie .big { color: #eaf5fd; }
+  .banner .sub { font-size: 15px; font-weight: 700; text-shadow: 0 2px 6px rgba(8,30,60,.8); margin-top: 2px; }
+
+  .snowball {
+    position: absolute; z-index: 7; width: 30px; height: 30px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff, #cfe6f5 72%, #a9cbe4);
+    box-shadow: 0 3px 8px rgba(20,50,90,.35); pointer-events: none; opacity: 0;
+  }
+  .burst-bit {
+    position: absolute; z-index: 7; width: 9px; height: 9px; border-radius: 50%;
+    background: #fff; pointer-events: none;
+  }
+  .float-score {
+    position: absolute; z-index: 8; font-family: "ZCOOL KuaiLe", sans-serif; font-size: 26px;
+    color: #ffd23d; text-shadow: 0 2px 0 #8a5a00, 0 4px 10px rgba(8,30,60,.5);
+    pointer-events: none;
+  }
+
+  /* ---------- Controls ---------- */
+  .controls {
+    position: relative; z-index: 6;
+    padding: 10px 14px calc(14px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    background: linear-gradient(180deg, rgba(238,247,252,0), #eef7fc 26%);
+  }
+  .prompt {
+    text-align: center; font-family: "ZCOOL KuaiLe", sans-serif; letter-spacing: 2px;
+    font-size: 20px; color: #1c4476; min-height: 28px; margin-bottom: 9px;
+  }
+  .prompt .hint-note { display: block; font-family: "PingFang SC", sans-serif; font-size: 12px; letter-spacing: 0; color: #5b7d9f; margin-top: 1px; }
+  .moves { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 520px; margin: 0 auto; }
+  .move-btn {
+    border: none; border-radius: 20px; padding: 12px 4px 10px; min-height: 104px;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    color: #fff; box-shadow: 0 5px 0 rgba(16,48,92,.4), 0 10px 18px rgba(60,110,165,.3);
+    transition: transform .12s, box-shadow .12s, filter .2s;
+  }
+  .move-btn:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 rgba(16,48,92,.4); }
+  .move-btn:disabled { filter: saturate(.55) brightness(.94); }
+  .move-btn.picked { outline: 4px solid #ffd23d; outline-offset: -4px; }
+  .move-btn svg { width: 42px; height: 42px; }
+  .move-btn .m-name { font-family: "ZCOOL KuaiLe", sans-serif; font-size: 21px; letter-spacing: 3px; text-shadow: 0 2px 0 rgba(0,0,0,.22); }
+  .move-btn .m-beats { font-size: 12px; font-weight: 700; background: rgba(255,255,255,.28); padding: 1px 9px; border-radius: 999px; }
+  .move-btn[data-move="pick"] { background: linear-gradient(180deg, #3fae7c, #2c8a60); }
+  .move-btn[data-move="dodge"] { background: linear-gradient(180deg, #4a90d9, #3170b8); }
+  .move-btn[data-move="attack"] { background: linear-gradient(180deg, #f2704d, #d94f2e); }
+
+  .cycle {
+    margin: 12px auto 0; max-width: 520px; text-align: center;
+    font-size: 13px; font-weight: 700; color: #47617d;
+    display: flex; justify-content: center; align-items: center; gap: 6px; flex-wrap: wrap;
+  }
+  .cycle .c-item { background: #fff; border: 2px solid #cfe3f2; padding: 2px 10px; border-radius: 999px; }
+  .cycle .c-arrow { color: #e2543e; font-size: 12px; white-space: nowrap; }
+
+  /* ---------- End overlay ---------- */
+  .overlay {
+    position: absolute; inset: 0; z-index: 20; display: none;
+    align-items: center; justify-content: center; padding: 22px;
+    background: rgba(10,28,56,.55); backdrop-filter: blur(3px);
+  }
+  .overlay.show { display: flex; }
+  .end-card {
+    width: 100%; max-width: 400px; text-align: center; color: #1c4476;
+    background: linear-gradient(180deg, #ffffff, #e6f3fb);
+    border-radius: 28px; padding: 26px 22px 22px;
+    box-shadow: 0 18px 44px rgba(5,20,45,.5);
+    animation: cardIn .45s cubic-bezier(.34,1.5,.5,1);
+  }
+  @keyframes cardIn { from { transform: translateY(34px) scale(.92); opacity: 0; } to { transform: none; opacity: 1; } }
+  .end-card .verdict { font-family: "ZCOOL KuaiLe", sans-serif; font-size: 42px; letter-spacing: 4px; }
+  .end-card .verdict.win { color: #e2543e; }
+  .end-card .verdict.lose { color: #3170b8; }
+  .end-card .title-line { font-size: 15px; font-weight: 700; color: #5b7d9f; margin-top: 2px; }
+  .end-card .final-score { font-family: "ZCOOL KuaiLe", sans-serif; font-size: 64px; line-height: 1.1; color: #173a66; }
+  .end-card .final-score small { font-size: 18px; color: #8aa7c2; letter-spacing: 3px; }
+  .end-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 4px; }
+  .end-stats .stat { background: #fff; border: 2px solid #d9ecf7; border-radius: 16px; padding: 8px 2px; }
+  .end-stats .stat b { display: block; font-size: 21px; color: #173a66; }
+  .end-stats .stat span { font-size: 11.5px; color: #7d9ab5; font-weight: 700; }
+  .end-card .taunt { font-size: 14px; color: #47617d; margin: 12px 4px 16px; line-height: 1.55; }
+  .again-btn {
+    border: none; width: 100%; padding: 15px; border-radius: 18px; min-height: 54px;
+    background: linear-gradient(180deg, #f2704d, #d94f2e); color: #fff;
+    font-family: "ZCOOL KuaiLe", sans-serif; font-size: 23px; letter-spacing: 4px;
+    box-shadow: 0 5px 0 #a83a1f;
+  }
+  .again-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #a83a1f; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fighter.idle .body, .fighter.ready .body, .fighter.winner .body { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+
+  <header class="hud">
+    <div class="side">
+      <div class="name">你<small>蓝队</small></div>
+      <div class="hearts" id="playerHearts" aria-label="你的血量"></div>
+    </div>
+    <div class="scorebox">
+      <div class="label">得分</div>
+      <div class="score" id="score">0</div>
+      <div class="round" id="roundLabel">第 1 回合</div>
+      <div><span class="streak" id="streak">连击 ×2</span></div>
+    </div>
+    <div class="side right">
+      <div class="name">谬<small>粉队</small></div>
+      <div class="hearts" id="enemyHearts" aria-label="谬的血量"></div>
+    </div>
+  </header>
+
+  <div class="corner-btns">
+    <button class="icon-btn" id="soundBtn" aria-label="开关声音">🔊</button>
+    <button class="icon-btn" id="restartBtn" aria-label="重新开局">↻</button>
+  </div>
+
+  <section class="arena" id="arena">
+    <div class="moon"></div>
+    <svg class="scenery" viewBox="0 0 560 340" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <path d="M-20 250 L110 110 L220 250 Z" fill="#3d6396" opacity=".75"/>
+      <path d="M78 146 L110 110 L142 146 L124 138 L110 150 L96 138 Z" fill="#eaf5fd"/>
+      <path d="M300 260 L440 90 L580 260 Z" fill="#35598c" opacity=".8"/>
+      <path d="M402 136 L440 90 L478 136 L456 126 L440 140 L424 126 Z" fill="#eaf5fd"/>
+      <g fill="#1e4d3f">
+        <path d="M18 300 l16-52 16 52 Z"/><path d="M24 268 l10-34 10 34 Z" fill="#276550"/>
+        <path d="M492 300 l16-56 16 56 Z"/><path d="M498 266 l10-36 10 36 Z" fill="#276550"/>
+        <path d="M528 306 l13-42 13 42 Z"/>
+        <path d="M-6 308 l13-42 13 42 Z"/>
+      </g>
+      <g fill="#ffffff" opacity=".9">
+        <circle cx="60" cy="60" r="2.4"/><circle cx="150" cy="34" r="1.8"/><circle cx="470" cy="48" r="2.2"/>
+        <circle cx="400" cy="90" r="1.6"/><circle cx="96" cy="110" r="1.6"/><circle cx="510" cy="120" r="1.8"/>
+      </g>
+    </svg>
+    <canvas id="snowCanvas"></canvas>
+    <div class="ground"></div>
+    <div class="fort left"></div>
+    <div class="fort right"></div>
+
+    <!-- 玩家 -->
+    <div class="fighter player idle" id="playerFighter">
+      <div class="move-tag" id="playerTag">进攻</div>
+      <div class="body">
+        <svg viewBox="0 0 140 180" aria-hidden="true">
+          <rect x="48" y="140" width="15" height="26" rx="6" fill="#2c3e57"/>
+          <rect x="76" y="140" width="15" height="26" rx="6" fill="#2c3e57"/>
+          <ellipse cx="53" cy="169" rx="13" ry="7" fill="#22334a"/>
+          <ellipse cx="86" cy="169" rx="13" ry="7" fill="#22334a"/>
+          <path d="M38 78 Q70 64 102 78 L108 146 Q70 158 32 146 Z" fill="#2f6fd0"/>
+          <path d="M38 78 Q70 64 102 78 L104 98 Q70 86 36 98 Z" fill="#4a90d9"/>
+          <rect x="34" y="122" width="72" height="9" rx="4" fill="#f2a13d"/>
+          <circle cx="70" cy="112" r="4.5" fill="#fff"/>
+          <g class="arm">
+            <path d="M96 88 Q118 96 122 116" stroke="#2f6fd0" stroke-width="17" stroke-linecap="round" fill="none"/>
+            <circle cx="123" cy="119" r="10" fill="#ffd9b8"/>
+            <circle cx="126" cy="108" r="11" fill="#ffffff"/>
+            <circle cx="122" cy="104" r="3.4" fill="#e3f0fa"/>
+          </g>
+          <path d="M44 88 Q28 104 30 124" stroke="#2f6fd0" stroke-width="16" stroke-linecap="round" fill="none"/>
+          <circle cx="31" cy="127" r="9" fill="#ffd9b8"/>
+          <circle cx="70" cy="46" r="30" fill="#ffd9b8"/>
+          <path d="M40 44 Q42 12 70 12 Q98 12 100 44 Q84 32 70 34 Q56 32 40 44Z" fill="#1f8a8a"/>
+          <circle cx="70" cy="11" r="9" fill="#ffffff"/>
+          <rect x="38" y="38" width="64" height="11" rx="5.5" fill="#17706f"/>
+          <circle cx="82" cy="52" r="3.6" fill="#26303d"/>
+          <path d="M84 63 Q90 67 95 62" stroke="#26303d" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+          <circle cx="93" cy="59" r="5.5" fill="#ffb59d" opacity=".85"/>
+          <path d="M44 74 Q70 86 96 74 L98 88 Q70 99 42 88Z" fill="#f2704d"/>
+          <rect x="86" y="84" width="13" height="26" rx="6" fill="#f2704d"/>
+          <rect x="86" y="100" width="13" height="5" fill="#ffd23d"/>
+        </svg>
+        <div class="splat-face" id="playerSplat"></div>
+      </div>
+      <div class="shadow"></div>
+    </div>
+
+    <!-- 谬 -->
+    <div class="fighter enemy idle" id="enemyFighter">
+      <div class="move-tag" id="enemyTag">进攻</div>
+      <div class="body">
+        <svg viewBox="0 0 140 180" aria-hidden="true">
+          <path d="M34 34 Q22 96 30 138 L48 138 Q42 84 46 44Z" fill="#f4a7c3"/>
+          <path d="M106 34 Q118 96 110 138 L92 138 Q98 84 94 44Z" fill="#f4a7c3"/>
+          <rect x="48" y="140" width="15" height="26" rx="6" fill="#5b4a68"/>
+          <rect x="76" y="140" width="15" height="26" rx="6" fill="#5b4a68"/>
+          <ellipse cx="53" cy="169" rx="13" ry="7" fill="#42354f"/>
+          <ellipse cx="86" cy="169" rx="13" ry="7" fill="#42354f"/>
+          <path d="M38 78 Q70 64 102 78 L108 146 Q70 158 32 146 Z" fill="#ef6fa5"/>
+          <path d="M38 78 Q70 64 102 78 L104 98 Q70 86 36 98 Z" fill="#f78fb8"/>
+          <rect x="34" y="122" width="72" height="9" rx="4" fill="#ffffff"/>
+          <circle cx="70" cy="112" r="4.5" fill="#ffd23d"/>
+          <g class="arm">
+            <path d="M96 88 Q118 96 122 116" stroke="#ef6fa5" stroke-width="17" stroke-linecap="round" fill="none"/>
+            <circle cx="123" cy="119" r="10" fill="#ffe3cf"/>
+            <circle cx="126" cy="108" r="11" fill="#ffffff"/>
+            <circle cx="122" cy="104" r="3.4" fill="#e3f0fa"/>
+          </g>
+          <path d="M44 88 Q28 104 30 124" stroke="#ef6fa5" stroke-width="16" stroke-linecap="round" fill="none"/>
+          <circle cx="31" cy="127" r="9" fill="#ffe3cf"/>
+          <path d="M44 26 L38 4 L60 16Z" fill="#f4a7c3"/>
+          <path d="M47 22 L44 11 L56 17Z" fill="#ffd3e2"/>
+          <path d="M96 26 L102 4 L80 16Z" fill="#f4a7c3"/>
+          <path d="M93 22 L96 11 L84 17Z" fill="#ffd3e2"/>
+          <circle cx="70" cy="46" r="30" fill="#ffe3cf"/>
+          <path d="M40 42 Q44 14 70 14 Q96 14 100 42 Q88 28 76 36 Q70 26 60 34 Q48 28 40 42Z" fill="#f7b8d0"/>
+          <circle cx="82" cy="52" r="4" fill="#26303d"/>
+          <circle cx="83.5" cy="50.5" r="1.4" fill="#fff"/>
+          <path d="M84 63 Q90 68 96 62" stroke="#26303d" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+          <circle cx="94" cy="59" r="6" fill="#ff9db8" opacity=".9"/>
+          <path d="M44 74 Q70 86 96 74 L98 88 Q70 99 42 88Z" fill="#ffffff"/>
+          <rect x="86" y="84" width="13" height="26" rx="6" fill="#ffffff"/>
+          <rect x="86" y="100" width="13" height="5" fill="#ef6fa5"/>
+        </svg>
+        <div class="splat-face" id="enemySplat"></div>
+      </div>
+      <div class="shadow"></div>
+    </div>
+
+    <div class="bubble" id="bubble"></div>
+    <div class="banner" id="banner" aria-live="polite">
+      <div class="big" id="bannerBig"></div>
+      <div class="sub" id="bannerSub"></div>
+    </div>
+    <div class="snowball" id="snowball"></div>
+  </section>
+
+  <section class="controls">
+    <div class="prompt" id="prompt">选一招，先砸中对方 3 次！</div>
+    <div class="moves">
+      <button class="move-btn" data-move="pick" aria-label="弯腰捡雪，克制闪避">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <circle cx="24" cy="34" r="11" fill="#fff"/>
+          <circle cx="20" cy="30" r="3.4" fill="#dff0fa"/>
+          <path d="M8 16 Q24 4 40 16" stroke="#fff" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+          <path d="M8 16 l-2 8 M40 16 l2 8" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/>
+        </svg>
+        <span class="m-name">捡雪</span>
+        <span class="m-beats">克 闪避</span>
+      </button>
+      <button class="move-btn" data-move="dodge" aria-label="闪避，克制进攻">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <path d="M6 14 h18 M4 24 h22 M8 34 h16" stroke="#bfe0f7" stroke-width="4.5" stroke-linecap="round"/>
+          <circle cx="36" cy="15" r="6" fill="#fff"/>
+          <path d="M33 23 q7 6 3 14" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none"/>
+          <path d="M36 37 l-6 6 M36 37 l7 4" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/>
+        </svg>
+        <span class="m-name">闪避</span>
+        <span class="m-beats">克 进攻</span>
+      </button>
+      <button class="move-btn" data-move="attack" aria-label="雪球进攻，克制捡雪">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <circle cx="33" cy="15" r="10" fill="#fff"/>
+          <circle cx="29" cy="11" r="3.2" fill="#dff0fa"/>
+          <path d="M6 38 Q14 26 24 22 M4 30 Q10 24 16 22" stroke="#ffd9c9" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+        </svg>
+        <span class="m-name">进攻</span>
+        <span class="m-beats">克 捡雪</span>
+      </button>
+    </div>
+    <div class="cycle" aria-label="克制关系">
+      <span class="c-item">捡雪</span><span class="c-arrow">克 →</span>
+      <span class="c-item">闪避</span><span class="c-arrow">克 →</span>
+      <span class="c-item">进攻</span><span class="c-arrow">克 →</span>
+      <span class="c-item">捡雪</span>
+    </div>
+  </section>
+
+  <div class="overlay" id="overlay">
+    <div class="end-card">
+      <div class="verdict" id="endVerdict">你赢了！</div>
+      <div class="title-line" id="endTitle"></div>
+      <div class="final-score"><span id="endScore">0</span><small> 分</small></div>
+      <div class="end-stats">
+        <div class="stat"><b id="statRounds">0</b><span>回合</span></div>
+        <div class="stat"><b id="statHits">0</b><span>砸中谬</span></div>
+        <div class="stat"><b id="statStreak">0</b><span>最高连击</span></div>
+      </div>
+      <p class="taunt" id="endTaunt"></p>
+      <button class="again-btn" id="againBtn">再来一局</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var MOVES = ["pick", "dodge", "attack"];
+  var NAME = { pick: "捡雪", dodge: "闪避", attack: "进攻" };
+  var BEATS = { pick: "dodge", dodge: "attack", attack: "pick" };   // key 克 value
+  var COUNTER = { pick: "attack", dodge: "pick", attack: "dodge" }; // 克 key 的招
+
+  var WIN_TEXT = {
+    "attack>pick":  ["砸中了！", "雪球正中弯腰的谬，躲都来不及！"],
+    "dodge>attack": ["闪开反打！", "谬的雪球扑了空，你反手一球命中！"],
+    "pick>dodge":   ["大雪球！", "谬闪了个寂寞，你攒的大雪球砸个正着！"]
+  };
+  var LOSE_TEXT = {
+    "pick>attack":  ["被砸了！", "你弯腰捡雪时，谬一球糊了过来…"],
+    "attack>dodge": ["扑空了！", "谬轻巧闪开，反手砸中了你！"],
+    "dodge>pick":   ["中计了！", "你闪了个寂寞，谬的大雪球已经到了！"]
+  };
+  var TIE_TEXT = {
+    pick:   ["都在攒雪", "两人同时弯腰，默默捏雪球…"],
+    dodge:  ["同时扑空", "两人一起闪向空气，场面一度尴尬"],
+    attack: ["雪球相撞！", "两颗雪球在空中同归于尽！"]
+  };
+  var HINTS = {
+    attack: "谬把雪球举起来了，好像要<b>进攻</b>…",
+    dodge:  "谬的脚尖在挪动，好像要<b>闪避</b>…",
+    pick:   "谬盯着脚边的雪，好像要<b>捡雪</b>…"
+  };
+  var TAUNTS_WIN = ["呜…这球不算，我刚才走神了！", "可恶，你怎么知道我要出这招！", "哼，下一球我可要认真了！"];
+  var TAUNTS_LOSE = ["嘿嘿，正中靶心！", "你的小动作早就被我看穿啦~", "这一球，送你一脸雪！"];
+  var TAUNTS_TIE = ["哦？跟我想到一块去了。", "哼，还挺默契。", "再来，我就不信了！"];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var arena = $("arena"), bubble = $("bubble"), banner = $("banner"),
+      bannerBig = $("bannerBig"), bannerSub = $("bannerSub"),
+      promptEl = $("prompt"), snowball = $("snowball");
+  var playerF = $("playerFighter"), enemyF = $("enemyFighter");
+  var buttons = Array.prototype.slice.call(document.querySelectorAll(".move-btn"));
+
+  var state, aiMove = null, busy = false, soundOn = true, audioCtx = null;
+
+  function freshState() {
+    return {
+      playerHp: 3, enemyHp: 3, score: 0, round: 1, streak: 0, bestStreak: 0,
+      hits: 0, history: [], counts: { pick: 0, dodge: 0, attack: 0 }, over: false
+    };
+  }
+
+  /* ---------- audio ---------- */
+  function ensureAudio() {
+    if (!audioCtx) {
+      try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audioCtx = null; }
+    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  }
+  function tone(freq, dur, type, vol, delay, slideTo) {
+    if (!soundOn || !audioCtx) return;
+    var t = audioCtx.currentTime + (delay || 0);
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || "sine"; o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(vol || 0.12, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  function noiseBurst(dur, vol, freqFrom, freqTo) {
+    if (!soundOn || !audioCtx) return;
+    var t = audioCtx.currentTime;
+    var len = Math.floor(audioCtx.sampleRate * dur);
+    var buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    var src = audioCtx.createBufferSource(); src.buffer = buf;
+    var f = audioCtx.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 1.1;
+    f.frequency.setValueAtTime(freqFrom, t);
+    f.frequency.exponentialRampToValueAtTime(freqTo, t + dur);
+    var g = audioCtx.createGain(); g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(f); f.connect(g); g.connect(audioCtx.destination);
+    src.start(t);
+  }
+  var sfx = {
+    click: function () { tone(620, 0.09, "triangle", 0.1, 0, 880); },
+    ready: function () { tone(440, 0.1, "triangle", 0.08); tone(440, 0.1, "triangle", 0.08, 0.14); },
+    throwBall: function () { noiseBurst(0.32, 0.16, 500, 2400); },
+    splat: function () { noiseBurst(0.22, 0.3, 900, 160); tone(150, 0.22, "sine", 0.22, 0, 60); },
+    clash: function () { noiseBurst(0.25, 0.22, 1400, 300); },
+    win: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, 0.22, "triangle", 0.13, i * 0.11); }); },
+    lose: function () { [392, 330, 262].forEach(function (f, i) { tone(f, 0.26, "triangle", 0.12, i * 0.14); }); }
+  };
+
+  /* ---------- snowfall ---------- */
+  var canvas = $("snowCanvas"), ctx = canvas.getContext("2d"), flakes = [];
+  function sizeCanvas() {
+    canvas.width = arena.clientWidth; canvas.height = arena.clientHeight;
+  }
+  function initSnow() {
+    sizeCanvas(); flakes = [];
+    for (var i = 0; i < 70; i++) flakes.push({
+      x: Math.random() * canvas.width, y: Math.random() * canvas.height,
+      r: 1 + Math.random() * 2.6, s: 0.35 + Math.random() * 0.9, drift: Math.random() * Math.PI * 2
+    });
+  }
+  function drawSnow() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "rgba(255,255,255,.9)";
+    flakes.forEach(function (f) {
+      f.y += f.s; f.drift += 0.012; f.x += Math.sin(f.drift) * 0.45;
+      if (f.y > canvas.height + 4) { f.y = -4; f.x = Math.random() * canvas.width; }
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+    });
+    requestAnimationFrame(drawSnow);
+  }
+  window.addEventListener("resize", sizeCanvas);
+
+  /* ---------- helpers ---------- */
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function pickRandom(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function renderHearts(el, hp) {
+    el.innerHTML = "";
+    for (var i = 0; i < 3; i++) {
+      var h = document.createElement("span");
+      h.className = "heart" + (i < hp ? "" : " lost");
+      el.appendChild(h);
+    }
+  }
+  function renderHud() {
+    renderHearts($("playerHearts"), state.playerHp);
+    renderHearts($("enemyHearts"), state.enemyHp);
+    $("score").textContent = state.score;
+    $("roundLabel").textContent = "第 " + state.round + " 回合";
+    var st = $("streak");
+    st.textContent = "连击 ×" + state.streak;
+    st.className = "streak" + (state.streak >= 2 ? " on" : "");
+  }
+  var bubbleTimer = null;
+  function showBubble(html, ms) {
+    if (bubbleTimer) { clearTimeout(bubbleTimer); bubbleTimer = null; }
+    bubble.innerHTML = html;
+    bubble.classList.add("show");
+    if (ms) bubbleTimer = setTimeout(function () { bubble.classList.remove("show"); }, ms);
+  }
+  function hideBubble() {
+    if (bubbleTimer) { clearTimeout(bubbleTimer); bubbleTimer = null; }
+    bubble.classList.remove("show");
+  }
+  function showBanner(big, sub, kind) {
+    bannerBig.textContent = big; bannerSub.textContent = sub;
+    banner.className = "banner show " + kind;
+  }
+  function hideBanner() { banner.className = "banner"; }
+  function setButtons(enabled, pickedMove) {
+    buttons.forEach(function (b) {
+      b.disabled = !enabled;
+      b.classList.toggle("picked", !!pickedMove && b.dataset.move === pickedMove);
+    });
+  }
+  function resetFighters() {
+    [playerF, enemyF].forEach(function (f) {
+      f.className = f.className.replace(/\b(pose-\w+|hit|ready|winner|loser)\b/g, "").trim();
+      if (!/\bidle\b/.test(f.className)) f.classList.add("idle");
+    });
+    $("playerTag").className = "move-tag";
+    $("enemyTag").className = "move-tag";
+    $("playerSplat").className = "splat-face";
+    $("enemySplat").className = "splat-face";
+  }
+
+  /* ---------- AI: 读你的习惯 + 偶尔露破绽 ---------- */
+  function predictPlayer() {
+    // 优先看上次出招之后的接续习惯，其次看总体频率
+    var last = state.history[state.history.length - 1];
+    if (last && state.history.length >= 3) {
+      var follow = { pick: 0, dodge: 0, attack: 0 }, seen = 0;
+      for (var i = 0; i < state.history.length - 1; i++) {
+        if (state.history[i] === last) { follow[state.history[i + 1]]++; seen++; }
+      }
+      if (seen >= 2) {
+        return MOVES.reduce(function (a, b) { return follow[b] > follow[a] ? b : a; });
+      }
+    }
+    return MOVES.reduce(function (a, b) { return state.counts[b] > state.counts[a] ? b : a; });
+  }
+  function decideAi() {
+    if (state.history.length < 2) {
+      aiMove = pickRandom(MOVES);
+    } else {
+      var predicted = predictPlayer();
+      var p = 0.3 + Math.min(0.24, state.round * 0.02) + (state.enemyHp === 1 ? 0.1 : 0);
+      if (Math.random() < Math.min(p, 0.62)) {
+        aiMove = COUNTER[predicted];
+      } else {
+        aiMove = pickRandom(MOVES.filter(function (m) { return m !== COUNTER[predicted]; }));
+      }
+    }
+    // 破绽提示：第 2 回合起约半数回合出现，七成是真的
+    if (state.round >= 2 && Math.random() < 0.5) {
+      var truthful = Math.random() < 0.72;
+      var hintMove = truthful ? aiMove : pickRandom(MOVES.filter(function (m) { return m !== aiMove; }));
+      showBubble("（小声）" + HINTS[hintMove]);
+      promptEl.innerHTML = "选一招！<span class='hint-note'>谬露出了破绽…但也可能是假动作</span>";
+    } else {
+      hideBubble();
+      promptEl.textContent = state.round === 1 ? "选一招，先砸中对方 3 次！" : "选一招！";
+    }
+  }
+
+  /* ---------- projectile & particles ---------- */
+  function fighterPoint(fighter, xRatio, yRatio) {
+    var a = arena.getBoundingClientRect(), r = fighter.getBoundingClientRect();
+    return { x: r.left - a.left + r.width * xRatio, y: r.top - a.top + r.height * yRatio };
+  }
+  function throwSnowball(fromFighter, toFighter, big, clashAtCenter) {
+    return new Promise(function (resolve) {
+      var from = fighterPoint(fromFighter, fromFighter === playerF ? 0.82 : 0.18, 0.34);
+      var to = clashAtCenter
+        ? { x: arena.clientWidth / 2, y: arena.clientHeight * 0.42 }
+        : fighterPoint(toFighter, toFighter === playerF ? 0.68 : 0.32, 0.26);
+      var size = big ? 46 : 30;
+      snowball.style.width = size + "px"; snowball.style.height = size + "px";
+      snowball.style.left = (from.x - size / 2) + "px";
+      snowball.style.top = (from.y - size / 2) + "px";
+      snowball.style.opacity = "1";
+      sfx.throwBall();
+      var dx = to.x - from.x, dy = to.y - from.y;
+      var anim = snowball.animate([
+        { transform: "translate(0,0) scale(.7)" },
+        { transform: "translate(" + dx * 0.5 + "px," + (dy * 0.5 - 64) + "px) scale(1.05)", offset: 0.55 },
+        { transform: "translate(" + dx + "px," + dy + "px) scale(1)" }
+      ], { duration: 460, easing: "cubic-bezier(.3,.6,.6,1)" });
+      anim.onfinish = function () {
+        snowball.style.opacity = "0";
+        burst(to.x, to.y, big ? 16 : 11);
+        resolve();
+      };
+    });
+  }
+  function burst(x, y, n) {
+    for (var i = 0; i < n; i++) {
+      var bit = document.createElement("div");
+      bit.className = "burst-bit";
+      var s = 5 + Math.random() * 8;
+      bit.style.width = s + "px"; bit.style.height = s + "px";
+      bit.style.left = (x - s / 2) + "px"; bit.style.top = (y - s / 2) + "px";
+      arena.appendChild(bit);
+      var ang = Math.random() * Math.PI * 2, dist = 34 + Math.random() * 58;
+      var anim = bit.animate([
+        { transform: "translate(0,0)", opacity: 1 },
+        { transform: "translate(" + Math.cos(ang) * dist + "px," + (Math.sin(ang) * dist + 34) + "px)", opacity: 0 }
+      ], { duration: 480 + Math.random() * 220, easing: "cubic-bezier(.2,.7,.4,1)" });
+      (function (el, a) { a.onfinish = function () { el.remove(); }; })(bit, anim);
+    }
+  }
+  function floatScore(fighter, text) {
+    var p = fighterPoint(fighter, 0.5, 0.02);
+    var el = document.createElement("div");
+    el.className = "float-score"; el.textContent = text;
+    el.style.left = (p.x - 34) + "px"; el.style.top = p.y + "px";
+    arena.appendChild(el);
+    var anim = el.animate([
+      { transform: "translateY(8px) scale(.7)", opacity: 0 },
+      { transform: "translateY(-16px) scale(1.12)", opacity: 1, offset: 0.35 },
+      { transform: "translateY(-44px) scale(1)", opacity: 0 }
+    ], { duration: 1050, easing: "ease-out" });
+    anim.onfinish = function () { el.remove(); };
+  }
+
+  /* ---------- round flow ---------- */
+  async function playRound(playerMove) {
+    if (busy || state.over) return;
+    busy = true;
+    ensureAudio(); sfx.click();
+    setButtons(false, playerMove);
+    hideBubble(); hideBanner();
+    promptEl.textContent = "预备…";
+    state.history.push(playerMove);
+    state.counts[playerMove]++;
+
+    playerF.classList.remove("idle"); enemyF.classList.remove("idle");
+    playerF.classList.add("ready"); enemyF.classList.add("ready");
+    sfx.ready();
+    await wait(420);
+
+    // 亮招
+    playerF.classList.remove("ready"); enemyF.classList.remove("ready");
+    playerF.classList.add("pose-" + playerMove);
+    enemyF.classList.add("pose-" + aiMove);
+    var pTag = $("playerTag"), eTag = $("enemyTag");
+    pTag.textContent = NAME[playerMove]; eTag.textContent = NAME[aiMove];
+    pTag.classList.add("show"); eTag.classList.add("show");
+    promptEl.textContent = NAME[playerMove] + "  VS  " + NAME[aiMove];
+    await wait(430);
+
+    var result; // win / lose / tie
+    if (playerMove === aiMove) result = "tie";
+    else if (BEATS[playerMove] === aiMove) result = "win";
+    else result = "lose";
+
+    if (result === "tie") {
+      state.streak = 0;
+      if (playerMove === "attack") {
+        await throwSnowball(playerF, enemyF, false, true);
+        sfx.clash();
+      } else if (playerMove === "pick") {
+        tone(520, 0.14, "triangle", 0.09, 0, 700);
+        await wait(240);
+      } else {
+        noiseBurst(0.25, 0.1, 900, 2200);
+        await wait(240);
+      }
+      pTag.classList.add("lose"); eTag.classList.add("lose");
+      showBanner(TIE_TEXT[playerMove][0], TIE_TEXT[playerMove][1], "tie");
+      showBubble(pickRandom(TAUNTS_TIE), 1500);
+    } else if (result === "win") {
+      var big = playerMove === "pick";
+      await throwSnowball(playerF, enemyF, big, false);
+      sfx.splat();
+      enemyF.classList.add("hit");
+      $("enemySplat").classList.add("show");
+      state.enemyHp--; state.hits++; state.streak++;
+      state.bestStreak = Math.max(state.bestStreak, state.streak);
+      var gain = 100 + (state.streak - 1) * 50 + (big ? 30 : 0);
+      state.score += gain;
+      pTag.classList.add("win"); eTag.classList.add("lose");
+      var wt = WIN_TEXT[playerMove + ">" + aiMove];
+      showBanner(state.streak >= 2 ? wt[0] + " 连击×" + state.streak : wt[0], wt[1], "good");
+      floatScore(enemyF, "+" + gain);
+      showBubble(pickRandom(TAUNTS_WIN), 1500);
+      if (navigator.vibrate) navigator.vibrate(35);
+    } else {
+      var bigLose = aiMove === "pick";
+      await throwSnowball(enemyF, playerF, bigLose, false);
+      sfx.splat();
+      playerF.classList.add("hit");
+      $("playerSplat").classList.add("show");
+      state.playerHp--; state.streak = 0;
+      eTag.classList.add("win"); pTag.classList.add("lose");
+      var lt = LOSE_TEXT[playerMove + ">" + aiMove];
+      showBanner(lt[0], lt[1], "bad");
+      showBubble(pickRandom(TAUNTS_LOSE), 1500);
+      if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
+    }
+    renderHud();
+    await wait(1250);
+    hideBanner();
+
+    if (state.enemyHp <= 0 || state.playerHp <= 0) {
+      endGame(state.enemyHp <= 0);
+      busy = false;
+      return;
+    }
+    state.round++;
+    resetFighters();
+    renderHud();
+    setButtons(true);
+    decideAi();
+    busy = false;
+  }
+
+  function endGame(won) {
+    state.over = true;
+    resetFighters();
+    hideBubble();
+    if (won) {
+      playerF.classList.add("winner"); enemyF.classList.add("loser");
+      $("enemySplat").classList.add("show");
+      sfx.win();
+      // 庆祝雪花雨
+      for (var i = 0; i < 3; i++) {
+        (function (n) {
+          setTimeout(function () {
+            burst(arena.clientWidth * (0.25 + n * 0.25), arena.clientHeight * 0.3, 18);
+          }, n * 220);
+        })(i);
+      }
+    } else {
+      enemyF.classList.add("winner"); playerF.classList.add("loser");
+      $("playerSplat").classList.add("show");
+      sfx.lose();
+    }
+    promptEl.textContent = won ? "谬被砸趴下啦！" : "你被雪埋了…";
+    setButtons(false);
+
+    var title, taunt;
+    if (won) {
+      if (state.playerHp === 3) title = "称号：无伤雪仗之王";
+      else if (state.bestStreak >= 3) title = "称号：连击雪球侠";
+      else if (state.round <= 6) title = "称号：速战速决的雪地猎手";
+      else title = "称号：雪地常胜将军";
+      taunt = "谬揉着脸说：「这局算你厉害…敢不敢再来一局，我要报仇！」";
+    } else {
+      if (state.enemyHp === 3) title = "称号：被谬看穿的人";
+      else if (state.enemyHp === 1) title = "称号：只差一球的挑战者";
+      else title = "称号：雪地里打滚的勇士";
+      taunt = "谬叉着腰说：「嘿嘿，你的出招习惯我都记下来啦。再来一局，换个套路试试？」";
+    }
+    $("endVerdict").textContent = won ? "你赢了！" : "谬赢了";
+    $("endVerdict").className = "verdict " + (won ? "win" : "lose");
+    $("endTitle").textContent = title;
+    $("endScore").textContent = state.score;
+    $("statRounds").textContent = state.round;
+    $("statHits").textContent = state.hits;
+    $("statStreak").textContent = state.bestStreak;
+    $("endTaunt").textContent = taunt;
+    setTimeout(function () { $("overlay").classList.add("show"); }, 950);
+  }
+
+  function startGame() {
+    state = freshState();
+    busy = false;
+    $("overlay").classList.remove("show");
+    hideBanner(); hideBubble();
+    resetFighters();
+    renderHud();
+    setButtons(true);
+    decideAi();
+  }
+
+  buttons.forEach(function (b) {
+    b.addEventListener("click", function () { playRound(b.dataset.move); });
+  });
+  document.addEventListener("keydown", function (e) {
+    var map = { "1": "pick", "2": "dodge", "3": "attack" };
+    if (map[e.key] && !busy && !state.over) playRound(map[e.key]);
+    if ((e.key === "Enter" || e.key === " ") && state.over) startGame();
+  });
+  $("againBtn").addEventListener("click", function () { ensureAudio(); sfx.click(); startGame(); });
+  $("restartBtn").addEventListener("click", function () { ensureAudio(); if (!busy) startGame(); });
+  $("soundBtn").addEventListener("click", function () {
+    soundOn = !soundOn;
+    this.textContent = soundOn ? "🔊" : "🔇";
+    if (soundOn) { ensureAudio(); sfx.click(); }
+  });
+
+  initSnow();
+  drawSnow();
+  startGame();
+})();
+</script>
+</body>
+</html>
