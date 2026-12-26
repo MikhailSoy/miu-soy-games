@@ -1,0 +1,836 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>停在正中间</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overscroll-behavior: none; }
+  body {
+    margin: 0;
+    font-family: ui-rounded, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    background: #ffd23f;
+    background-image: radial-gradient(rgba(255,255,255,.45) 2.2px, transparent 2.6px);
+    background-size: 26px 26px;
+    color: #26221a;
+    overflow: hidden;
+    position: fixed; inset: 0; width: 100%;
+    overscroll-behavior: none;
+    touch-action: none;
+    -webkit-text-size-adjust: 100%;
+    user-select: none;
+    -webkit-user-select: none;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+  }
+  #app {
+    max-width: 520px;
+    margin: 0 auto;
+    height: 100dvh;
+    max-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding: max(14px, env(safe-area-inset-top, 0px)) 18px 18px;
+    cursor: pointer;
+    position: relative;
+  }
+  /* ---------- 顶部计分 ---------- */
+  .topbar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: start;
+    gap: 10px;
+  }
+  .topbar .stat.right { justify-self: end; }
+  .topbar #soundBtn { justify-self: center; }
+  .stat { min-width: 74px; }
+  .stat.right { text-align: right; }
+  .stat .label { font-size: 13px; font-weight: 700; opacity: .62; letter-spacing: .08em; }
+  .stat .value { font-size: 30px; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  #soundBtn {
+    border: 0; background: rgba(255,255,255,.75); color: #26221a;
+    font: inherit; font-size: 13px; font-weight: 800;
+    padding: 9px 14px; border-radius: 999px; min-height: 36px;
+    box-shadow: 0 3px 0 rgba(38,34,26,.18);
+    cursor: pointer;
+  }
+  #soundBtn:active { transform: translateY(2px) scale(.94); box-shadow: 0 1px 0 rgba(38,34,26,.18); }
+
+  .score-wrap { text-align: center; margin-top: 2px; }
+  .score-label { font-size: 14px; font-weight: 800; letter-spacing: .35em; text-indent: .35em; opacity: .62; }
+  #score {
+    font-size: clamp(64px, 19vw, 96px);
+    font-weight: 900; line-height: 1.02; font-variant-numeric: tabular-nums;
+    display: inline-block; transform-origin: 50% 70%;
+  }
+  #score.pop { animation: scorePop .45s cubic-bezier(.2,2.4,.4,1); }
+  @keyframes scorePop {
+    0% { transform: scale(1,1); }
+    35% { transform: scale(1.22,.82); }
+    65% { transform: scale(.94,1.1); }
+    100% { transform: scale(1,1); }
+  }
+  #combo {
+    display: inline-block; margin-top: 4px; min-height: 34px;
+    padding: 5px 16px; border-radius: 999px;
+    background: #ff5d47; color: #fff; font-size: 17px; font-weight: 900;
+    box-shadow: 0 4px 0 #c93a28;
+    opacity: 0; transform: scale(.6);
+    transition: opacity .15s, transform .25s cubic-bezier(.2,2.2,.4,1);
+  }
+  #combo.show { opacity: 1; transform: scale(1); }
+  #combo.bump { animation: comboBump .4s cubic-bezier(.2,2.6,.4,1); }
+  @keyframes comboBump {
+    0% { transform: scale(1,1); } 40% { transform: scale(1.28,.78); } 100% { transform: scale(1,1); }
+  }
+
+  /* ---------- 标题 / 评价 ---------- */
+  .headline { text-align: center; margin-top: clamp(8px, 3vh, 30px); min-height: 92px; position: relative; }
+  h1 {
+    margin: 0; font-size: clamp(40px, 12vw, 58px); font-weight: 900; letter-spacing: .02em; line-height: 1.12;
+  }
+  h1 .mid { color: #ff5d47; }
+  .sub { margin: 6px 0 0; font-size: clamp(16px, 4.6vw, 19px); font-weight: 700; opacity: .75; }
+  #verdict {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; pointer-events: none;
+    opacity: 0;
+  }
+  #verdict.show { opacity: 1; }
+  #verdictWord {
+    font-size: clamp(52px, 16vw, 78px); font-weight: 900; line-height: 1;
+    color: #00a86b; text-shadow: 0 4px 0 rgba(255,255,255,.85);
+  }
+  #verdict.show #verdictWord { animation: verdictIn .55s cubic-bezier(.18,2.6,.36,1); }
+  #verdictGain { font-size: 24px; font-weight: 900; color: #ff5d47; margin-top: 2px; }
+  #verdict.show #verdictGain { animation: verdictIn .55s .05s cubic-bezier(.18,2.6,.36,1) backwards; }
+  @keyframes verdictIn {
+    0% { transform: scale(.3,1.6); opacity: 0; }
+    45% { transform: scale(1.18,.8); opacity: 1; }
+    70% { transform: scale(.95,1.08); }
+    100% { transform: scale(1,1); opacity: 1; }
+  }
+
+  /* ---------- 轨道 ---------- */
+  .stage { margin-top: clamp(10px, 4vh, 42px); position: relative; }
+  .track-shell { position: relative; padding: 34px 0 30px; }
+  #track {
+    position: relative; height: 54px; border-radius: 999px;
+    background: #fffdf4;
+    box-shadow: inset 0 -6px 0 rgba(38,34,26,.08), inset 0 3px 8px rgba(38,34,26,.10), 0 10px 24px rgba(146,104,0,.22);
+    transform-origin: 50% 50%;
+  }
+  #track.squash { animation: trackSquash .5s cubic-bezier(.2,2.2,.4,1); }
+  @keyframes trackSquash {
+    0% { transform: scale(1,1); } 35% { transform: scale(1.015,.78); }
+    65% { transform: scale(.995,1.1); } 100% { transform: scale(1,1); }
+  }
+  #track.shake { animation: shake .45s ease-in-out; }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); } 20% { transform: translateX(-9px); }
+    40% { transform: translateX(8px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(4px); }
+  }
+  #target {
+    position: absolute; top: 5px; bottom: 5px; left: 50%;
+    transform: translateX(-50%);
+    border-radius: 999px; overflow: hidden;
+    background: #b9efc9;
+    transform-origin: 50% 50%;
+  }
+  #target .zone-mid {
+    position: absolute; top: 0; bottom: 0; left: 50%; width: 55%;
+    transform: translateX(-50%); background: #5fd68a;
+  }
+  #target .zone-core {
+    position: absolute; top: 0; bottom: 0; left: 50%; width: 20%;
+    transform: translateX(-50%); background: #00a86b;
+  }
+  #target.squash { animation: targetSquash .55s cubic-bezier(.18,2.4,.36,1); }
+  @keyframes targetSquash {
+    0% { transform: translateX(-50%) scale(1,1); }
+    35% { transform: translateX(-50%) scale(1.35,.55); }
+    65% { transform: translateX(-50%) scale(.9,1.22); }
+    100% { transform: translateX(-50%) scale(1,1); }
+  }
+  .center-line {
+    position: absolute; top: -8px; bottom: -8px; left: 50%; width: 4px;
+    transform: translateX(-50%); border-radius: 4px;
+    background: repeating-linear-gradient(#26221a 0 7px, transparent 7px 13px);
+    opacity: .55; pointer-events: none;
+  }
+  .center-tag {
+    position: absolute; left: 50%; top: -34px; transform: translateX(-50%);
+    font-size: 14px; font-weight: 900; letter-spacing: .2em; text-indent: .2em; white-space: nowrap;
+  }
+  /* 软乎乎的指针小团子 */
+  #blob {
+    position: absolute; top: 50%; left: 0;
+    width: 58px; height: 58px; margin: -29px 0 0 -29px;
+    border-radius: 50% 50% 48% 52% / 54% 54% 46% 46%;
+    background: #ff5d47;
+    box-shadow: inset 0 -8px 0 rgba(0,0,0,.14), inset 6px 8px 0 rgba(255,255,255,.28), 0 8px 16px rgba(201,58,40,.35);
+    will-change: left, transform;
+    z-index: 3;
+  }
+  #blob::before, #blob::after {
+    content: ""; position: absolute; top: 21px; width: 7px; height: 10px;
+    border-radius: 999px; background: #26221a;
+  }
+  #blob::before { left: 17px; }
+  #blob::after { right: 17px; }
+  #blob .mouth {
+    position: absolute; left: 50%; top: 34px; width: 14px; height: 8px;
+    transform: translateX(-50%);
+    border: 3px solid #26221a; border-top: 0; border-left-color: transparent; border-right-color: transparent;
+    border-radius: 0 0 999px 999px;
+  }
+  #blob.squash { animation: blobSquash .6s cubic-bezier(.18,2.6,.36,1); }
+  @keyframes blobSquash {
+    0% { transform: scale(1,1); }
+    30% { transform: scale(1.45,.58); }
+    58% { transform: scale(.82,1.28); }
+    80% { transform: scale(1.1,.92); }
+    100% { transform: scale(1,1); }
+  }
+  #blob.dead { background: #8d8574; box-shadow: inset 0 -8px 0 rgba(0,0,0,.16), 0 6px 12px rgba(0,0,0,.2); }
+  #flash {
+    position: absolute; inset: -6px; border-radius: 999px; pointer-events: none;
+    background: #fff; opacity: 0; z-index: 2;
+  }
+  #flash.go { animation: flashGo .38s ease-out; }
+  @keyframes flashGo { 0% { opacity: .85; } 100% { opacity: 0; } }
+  .particle {
+    position: absolute; width: 11px; height: 11px; border-radius: 50%;
+    pointer-events: none; z-index: 4;
+  }
+  .zone-labels {
+    display: flex; justify-content: center; gap: 18px; margin-top: 2px;
+    font-size: 14px; font-weight: 800;
+  }
+  .zone-labels span::before {
+    content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 4px;
+    margin-right: 6px; vertical-align: -1px;
+  }
+  .zl-core::before { background: #00a86b; } .zl-mid::before { background: #5fd68a; } .zl-edge::before { background: #b9efc9; box-shadow: inset 0 0 0 1.5px rgba(0,168,107,.4); }
+
+  /* ---------- 结算 ---------- */
+  #result {
+    margin-top: 18px; background: #fffdf4; border-radius: 26px;
+    padding: 18px 20px 16px; text-align: center;
+    box-shadow: 0 12px 28px rgba(146,104,0,.25);
+    display: none;
+  }
+  #result.show { display: block; animation: resultIn .55s cubic-bezier(.18,2.2,.36,1); }
+  @keyframes resultIn {
+    0% { transform: scale(.7,1.25) translateY(24px); opacity: 0; }
+    55% { transform: scale(1.05,.9) translateY(0); opacity: 1; }
+    100% { transform: scale(1,1); opacity: 1; }
+  }
+  #resultTitle { font-size: 30px; font-weight: 900; }
+  #resultComment { margin-top: 4px; font-size: 16px; font-weight: 700; opacity: .72; }
+  .result-grid { display: flex; justify-content: space-around; margin-top: 14px; }
+  .result-grid .num { font-size: 32px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .result-grid .cap { font-size: 13px; font-weight: 700; opacity: .6; margin-top: 1px; }
+  #newBest {
+    display: none; margin: 12px auto 0; width: fit-content;
+    background: #ff5d47; color: #fff; font-weight: 900; font-size: 15px;
+    padding: 5px 16px; border-radius: 999px;
+    animation: comboBump .5s cubic-bezier(.2,2.6,.4,1);
+  }
+  #newBest.show { display: block; }
+
+  .spacer { flex: 1; min-height: 14px; }
+
+  /* ---------- 大按钮 ---------- */
+  #bigBtn {
+    border: 0; width: 100%; cursor: pointer; font: inherit;
+    background: #26221a; color: #fff;
+    font-size: clamp(30px, 8.5vw, 38px); font-weight: 900; letter-spacing: .06em;
+    padding: 20px 16px 22px; border-radius: 999px;
+    box-shadow: 0 9px 0 #000, 0 18px 30px rgba(38,34,26,.28);
+    transform-origin: 50% 100%;
+    transition: transform .12s cubic-bezier(.2,2.4,.4,1), box-shadow .12s;
+    min-height: 76px;
+  }
+  #bigBtn.pressed {
+    transform: scale(1.04,.82) translateY(6px);
+    box-shadow: 0 2px 0 #000, 0 8px 16px rgba(38,34,26,.25);
+  }
+  #bigBtn.rebound { animation: btnRebound .55s cubic-bezier(.18,2.6,.36,1); }
+  @keyframes btnRebound {
+    0% { transform: scale(1.04,.82) translateY(6px); }
+    45% { transform: scale(.96,1.1) translateY(-3px); }
+    75% { transform: scale(1.02,.96); }
+    100% { transform: scale(1,1); }
+  }
+  #bigBtn.playing { background: #ff5d47; box-shadow: 0 9px 0 #c93a28, 0 18px 30px rgba(201,58,40,.35); }
+  #bigBtn.playing.pressed { box-shadow: 0 2px 0 #c93a28, 0 8px 16px rgba(201,58,40,.3); }
+  .hint { text-align: center; margin-top: 12px; font-size: 14px; font-weight: 700; opacity: .6; min-height: 20px; }
+
+  #missFlash {
+    position: fixed; inset: 0; background: #ff3b30; opacity: 0; pointer-events: none; z-index: 9;
+  }
+  #missFlash.go { animation: missGo .4s ease-out; }
+  @keyframes missGo { 0% { opacity: .32; } 100% { opacity: 0; } }
+
+  @media (max-height: 640px) {
+    #score { font-size: 52px; }
+    .headline { min-height: 70px; margin-top: 4px; }
+    h1 { font-size: 36px; }
+    .stage { margin-top: 4px; }
+    .track-shell { padding: 28px 0 22px; }
+    #bigBtn { padding: 14px 16px 16px; min-height: 62px; }
+    #result { margin-top: 10px; padding: 12px 16px 10px; }
+    .result-grid .num { font-size: 26px; }
+  }
+  /* ---------- 发布版：抖音界面安全区 ---------- */
+  /* 居中收窄内容宽度 + 上下留白避开抖音界面；左右对称，中心严格在视口 50% */
+  @media (max-width: 640px) {
+    #app {
+      padding:
+        calc(max(12px, env(safe-area-inset-top, 0px)) + 44px)
+        max(40px, 11vw)
+        calc(14px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 100px);
+    }
+  }
+  /* 结算时收起计分与标题，结算卡成为画面主角，方便截图 */
+  #app.over .score-wrap, #app.over .headline { display: none; }
+  #app.over .stage { margin-top: clamp(6px, 2vh, 20px); }
+  #resultScore {
+    font-size: clamp(58px, 17vw, 76px); font-weight: 900; line-height: 1.05;
+    font-variant-numeric: tabular-nums; color: #ff5d47;
+  }
+  #resultScore small { font-size: 20px; font-weight: 900; color: #26221a; opacity: .55; }
+  #challenge {
+    margin: 14px auto 2px; width: fit-content; max-width: 100%;
+    background: #ffd23f; border-radius: 999px; padding: 8px 18px;
+    font-size: 16px; font-weight: 900; line-height: 1.35;
+  }
+  #bigBtn.restart {
+    font-size: clamp(34px, 9.5vw, 42px);
+    padding: 22px 16px 24px; min-height: 84px;
+    animation: restartPulse .55s ease-in-out 3;
+  }
+  #bigBtn.restart.pressed { animation: none; }
+  @keyframes restartPulse {
+    0%, 100% { transform: scale(1,1); }
+    50% { transform: scale(1.025,1.07); }
+  }
+  .hint { margin: 0 0 10px; }
+  body.paused *, body.paused *::before, body.paused *::after {
+    animation-play-state: paused !important;
+  }
+  @media (max-height: 740px) {
+    #score { font-size: 52px; }
+    #combo { min-height: 30px; font-size: 15px; }
+    .headline { min-height: 72px; margin-top: 4px; }
+    h1 { font-size: 38px; }
+    .stage { margin-top: 4px; }
+    .track-shell { padding: 28px 0 22px; }
+    #bigBtn { padding: 14px 16px 16px; min-height: 62px; }
+    #bigBtn.restart { padding: 16px; min-height: 70px; }
+    #result { margin-top: 10px; padding: 12px 16px 12px; }
+    #resultScore { font-size: 52px; }
+    .result-grid .num { font-size: 26px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #track.shake, .particle { animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div id="app" role="application" aria-label="停在正中间小游戏">
+  <div class="topbar">
+    <div class="stat"><div class="label">第几轮</div><div class="value" id="roundVal">1</div></div>
+    <button id="soundBtn" type="button" aria-label="开关声音">声音：开</button>
+    <div class="stat right"><div class="label">本场最佳</div><div class="value" id="bestVal">0</div></div>
+  </div>
+
+  <div class="score-wrap">
+    <div class="score-label">分数</div>
+    <div><span id="score">0</span></div>
+    <div><span id="combo">连击 ×2</span></div>
+  </div>
+
+  <div class="headline">
+    <div id="titleBlock">
+      <h1>停在<span class="mid">正中间</span></h1>
+      <p class="sub">点一下，停进绿区！</p>
+    </div>
+    <div id="verdict" aria-live="polite">
+      <div id="verdictWord">完美！</div>
+      <div id="verdictGain">+30</div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="track-shell" id="trackShell">
+      <div class="center-tag">正 中 间</div>
+      <div id="track">
+        <div id="target"><div class="zone-mid"></div><div class="zone-core"></div></div>
+        <div class="center-line"></div>
+        <div id="flash"></div>
+        <div id="blob"><div class="mouth"></div></div>
+      </div>
+    </div>
+    <div class="zone-labels">
+      <span class="zl-core">完美 30分</span>
+      <span class="zl-mid">漂亮 20分</span>
+      <span class="zl-edge">险过 10分</span>
+    </div>
+  </div>
+
+  <div id="result">
+    <div id="resultTitle">就差一点！</div>
+    <div id="resultScore">0<small> 分</small></div>
+    <div id="resultComment">小团子表示：我还没准备好。</div>
+    <div class="result-grid">
+      <div><div class="num" id="rCombo">0</div><div class="cap">最高连击</div></div>
+      <div><div class="num" id="rRound">1</div><div class="cap">闯到第几轮</div></div>
+      <div><div class="num" id="rBest">0</div><div class="cap">本场最佳</div></div>
+    </div>
+    <div id="challenge">我停出了 0 分，你能停得更正吗？</div>
+    <div id="newBest">新纪录！</div>
+  </div>
+
+  <div class="spacer"></div>
+  <div class="hint" id="hint">点一下停住它 · 越靠正中间分越高</div>
+  <button id="bigBtn" type="button">停！</button>
+</div>
+<div id="missFlash"></div>
+
+<script>
+(function () {
+  "use strict";
+  var app = document.getElementById("app");
+  var scoreEl = document.getElementById("score");
+  var comboEl = document.getElementById("combo");
+  var roundEl = document.getElementById("roundVal");
+  var bestEl = document.getElementById("bestVal");
+  var titleBlock = document.getElementById("titleBlock");
+  var verdict = document.getElementById("verdict");
+  var verdictWord = document.getElementById("verdictWord");
+  var verdictGain = document.getElementById("verdictGain");
+  var track = document.getElementById("track");
+  var trackShell = document.getElementById("trackShell");
+  var target = document.getElementById("target");
+  var blob = document.getElementById("blob");
+  var flash = document.getElementById("flash");
+  var missFlash = document.getElementById("missFlash");
+  var result = document.getElementById("result");
+  var bigBtn = document.getElementById("bigBtn");
+  var hint = document.getElementById("hint");
+  var soundBtn = document.getElementById("soundBtn");
+
+  var state = "idle"; // idle | playing | hit | over
+  var pos = 8;            // 0~100
+  var dir = 1;
+  var round = 1;
+  var score = 0;
+  var combo = 0;
+  var maxCombo = 0;
+  var best = 0;           // 本次打开期间的最佳（不做持久存储）
+  var canRestart = false;
+  var overAt = 0; // 结算时刻（墙钟），重开防误触不依赖定时器
+  var lastPtrAt = 0, lastPtrType = "", lastPtrX = -99, lastPtrY = -99; // 防同一次点按的合成事件重复触发
+  var restartAt = 0; // 重开时刻：450ms 内不接受停下（此间小团子还没跑到绿区，停下必失误）
+  var soundOn = true;
+  var userInteracted = false;   // 首次点按前不发声（自动开局）
+  var activePointerId = null;   // 同一次点按只处理一次
+  var activePointerAt = 0;
+  var lastTapAt = 0;
+  var paused = false;           // 切后台时冻结整局
+  var timers = [];
+  var pausedAnims = [];
+  var audioCtx = null;
+
+  function visualPos() { return 4.5 + pos * 0.91; } // 小团子中心不探出轨道两端
+  function speed() { return Math.min(62 + (round - 1) * 7.5, 205); }        // %/秒
+  function targetWidth() { return Math.max(30 - (round - 1) * 1.35, 8.5); } // %
+
+  function applyTarget() { target.style.width = (targetWidth() * 0.91) + "%"; } // 与 visualPos 同比例，判定与画面一致
+
+  /* ---------- 声音：软乎乎的“啵” ---------- */
+  function ensureAudio() {
+    if (!soundOn) return null;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      return audioCtx;
+    } catch (e) { return null; }
+  }
+  function blip(freqFrom, freqTo, dur, type, vol) {
+    var ctx = ensureAudio();
+    if (!ctx) return;
+    var t = ctx.currentTime;
+    var osc = ctx.createOscillator();
+    var gain = ctx.createGain();
+    osc.type = type || "sine";
+    osc.frequency.setValueAtTime(freqFrom, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(freqTo, 1), t + dur);
+    gain.gain.setValueAtTime(vol || 0.22, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(t); osc.stop(t + dur + 0.02);
+  }
+  function squishSound(pitch) { // 先压下去再弹起来
+    var ctx = ensureAudio();
+    if (!ctx) return;
+    var t = ctx.currentTime;
+    var osc = ctx.createOscillator();
+    var gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(pitch, t);
+    osc.frequency.exponentialRampToValueAtTime(pitch * 0.55, t + 0.07);
+    osc.frequency.exponentialRampToValueAtTime(pitch * 1.5, t + 0.18);
+    gain.gain.setValueAtTime(0.26, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(t); osc.stop(t + 0.25);
+  }
+
+  function vibrate(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+
+  /* ---------- 可暂停定时器：切后台不丢状态、不误判 ---------- */
+  function armTimer(t) {
+    t.due = Date.now() + t.remaining;
+    t.id = setTimeout(function () {
+      timers = timers.filter(function (x) { return x !== t; });
+      t.fn();
+    }, t.remaining);
+  }
+  function schedule(fn, ms) {
+    var t = { fn: fn, remaining: ms, due: 0, id: null };
+    timers.push(t);
+    if (!paused) armTimer(t);
+    return t;
+  }
+  function pauseGame() {
+    if (paused) return;
+    paused = true;
+    document.body.classList.add("paused");
+    timers.forEach(function (t) {
+      if (t.id) clearTimeout(t.id);
+      t.id = null;
+      t.remaining = Math.max(0, t.due - Date.now());
+    });
+    try {
+      pausedAnims = document.getAnimations ? document.getAnimations() : [];
+      pausedAnims.forEach(function (a) { try { a.pause(); } catch (e) {} });
+    } catch (e) { pausedAnims = []; }
+    if (audioCtx && audioCtx.state === "running") { try { audioCtx.suspend(); } catch (e) {} }
+  }
+  function resumeGame(force) {
+    if (!paused || (document.hidden && !force)) return;
+    paused = false;
+    document.body.classList.remove("paused");
+    lastT = performance.now();
+    timers.slice().forEach(armTimer);
+    pausedAnims.forEach(function (a) { try { a.play(); } catch (e) {} });
+    pausedAnims = [];
+    if (soundOn && userInteracted) ensureAudio();
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) pauseGame(); else resumeGame();
+  });
+  window.addEventListener("pagehide", pauseGame);
+  window.addEventListener("pageshow", resumeGame);
+
+  /* ---------- 动效小工具 ---------- */
+  function restartAnim(el, cls) {
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+  }
+  function spawnParticles(perfect) {
+    var colors = perfect
+      ? ["#00a86b", "#ffd23f", "#ff5d47", "#ffffff", "#5fd68a"]
+      : ["#5fd68a", "#ffd23f", "#ffffff", "#ff8a75"];
+    var n = perfect ? 26 : 16;
+    var rect = track.getBoundingClientRect();
+    var shellRect = trackShell.getBoundingClientRect();
+    var cx = rect.left - shellRect.left + rect.width * visualPos() / 100;
+    var cy = rect.top - shellRect.top + rect.height / 2;
+    for (var i = 0; i < n; i++) {
+      var p = document.createElement("div");
+      p.className = "particle";
+      p.style.background = colors[i % colors.length];
+      var size = 7 + Math.random() * 9;
+      p.style.width = size + "px";
+      p.style.height = size + "px";
+      if (Math.random() < 0.4) p.style.borderRadius = "3px";
+      p.style.left = (cx - size / 2) + "px";
+      p.style.top = (cy - size / 2) + "px";
+      trackShell.appendChild(p);
+      var angle = Math.random() * Math.PI * 2;
+      var dist = 55 + Math.random() * (perfect ? 130 : 90);
+      var dx = Math.cos(angle) * dist;
+      var dy = Math.sin(angle) * dist - 34;
+      var anim = p.animate([
+        { transform: "translate(0,0) scale(1,1) rotate(0deg)", opacity: 1 },
+        { transform: "translate(" + dx * 0.7 + "px," + dy + "px) scale(1.15,.8) rotate(" + (Math.random() * 180 - 90) + "deg)", opacity: 1, offset: 0.55 },
+        { transform: "translate(" + dx + "px," + (dy + 78) + "px) scale(.3,.3) rotate(" + (Math.random() * 360 - 180) + "deg)", opacity: 0 }
+      ], { duration: 620 + Math.random() * 320, easing: "cubic-bezier(.17,.84,.44,1)" });
+      (function (el, a) { a.onfinish = function () { el.remove(); }; })(p, anim);
+    }
+  }
+
+  function updateHUD() {
+    scoreEl.textContent = score;
+    roundEl.textContent = round;
+    bestEl.textContent = best;
+    if (combo >= 2) {
+      comboEl.textContent = "连击 ×" + combo + " · 每停一次 +" + Math.min((combo - 1) * 2, 20) + " 加成";
+      comboEl.classList.add("show");
+    } else {
+      comboEl.classList.remove("show");
+    }
+  }
+
+  /* ---------- 游戏流程 ---------- */
+  function startGame(keepTitle) {
+    state = "playing";
+    round = 1; score = 0; combo = 0; maxCombo = 0;
+    pos = Math.random() < 0.5 ? 4 : 96;
+    dir = pos < 50 ? 1 : -1;
+    blob.classList.remove("dead");
+    result.classList.remove("show");
+    verdict.classList.remove("show");
+    app.classList.remove("over");
+    titleBlock.style.visibility = keepTitle ? "visible" : "hidden";
+    bigBtn.textContent = "停！";
+    bigBtn.classList.add("playing");
+    bigBtn.classList.remove("restart");
+    hint.textContent = "点一下停住它 · 越靠正中间分越高";
+    applyTarget();
+    updateHUD();
+    if (userInteracted) squishSound(420);
+  }
+
+  function stopBlob() {
+    var half = targetWidth() / 2;
+    var dist = Math.abs(pos - 50);
+    // 捏捏式挤压：按钮、轨道、绿区、小团子一起弹
+    restartAnim(track, "squash");
+    restartAnim(target, "squash");
+    restartAnim(blob, "squash");
+
+    if (dist > half) { gameOver(dist - half); return; }
+
+    var ratio = dist / half; // 0 正中心 ~ 1 边缘
+    var word, base, color;
+    if (ratio <= 0.2)      { word = "完美！"; base = 30; color = "#00a86b"; }
+    else if (ratio <= 0.55){ word = "漂亮！"; base = 20; color = "#3aa655"; }
+    else                   { word = "险过！"; base = 10; color = "#e08a00"; }
+
+    combo += 1;
+    if (combo > maxCombo) maxCombo = combo;
+    var bonus = Math.min((combo - 1) * 2, 20);
+    var gain = base + bonus;
+    score += gain;
+    if (score > best) best = score;
+
+    state = "hit";
+    titleBlock.style.visibility = "hidden"; // 评价字独占标题区，不与首屏标题重叠
+    verdictWord.textContent = word;
+    verdictWord.style.color = color;
+    verdictGain.textContent = "+" + gain + (bonus > 0 ? "（连击加成 +" + bonus + "）" : "");
+    verdict.classList.remove("show");
+    void verdict.offsetWidth;
+    verdict.classList.add("show");
+    restartAnim(flash, "go");
+    restartAnim(scoreEl, "pop");
+    if (combo >= 2) restartAnim(comboEl, "bump");
+    spawnParticles(ratio <= 0.2);
+    squishSound(520 + Math.min(combo, 12) * 45 + (ratio <= 0.2 ? 220 : 0));
+    vibrate(ratio <= 0.2 ? 45 : 25);
+    updateHUD();
+
+    schedule(function () {
+      if (state !== "hit") return;
+      titleBlock.style.visibility = "hidden";
+      round += 1;
+      applyTarget();
+      verdict.classList.remove("show");
+      state = "playing";
+      updateHUD();
+    }, 680);
+  }
+
+  var failLines = {
+    zero: ["小团子：我还没热身呢……", "第一下就翻车，录下来也是节目效果。", "绿区：你是不是没看见我？"],
+    low:  ["就差那么一丢丢，手指先背锅。", "小团子滚远了，它说下次一定。", "手速到了，时机还在路上。"],
+    mid:  ["已经很有感觉了，再来一局必破纪录。", "连击断在半路，心也跟着咯噔一下。", "这速度，眼睛说它尽力了。"],
+    high: ["这手速可以发抖音了，差个完美收尾。", "小团子都快被你捏出火星子了。", "高手！绿区窄成线你都能停进去。"]
+  };
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+  function gameOver(overBy) {
+    state = "over";
+    overAt = Date.now();
+    canRestart = false;
+    schedule(function () { canRestart = true; }, 550);
+    combo = 0;
+    var isNewBest = score > 0 && score >= best;
+    if (score > best) best = score;
+    blob.classList.add("dead");
+    restartAnim(track, "shake");
+    restartAnim(missFlash, "go");
+    blip(320, 90, 0.42, "triangle", 0.26);
+    vibrate([60, 40, 90]);
+
+    var title =
+      score === 0 ? "出师未捷……"
+      : score < 80 ? "手速预热中"
+      : score < 160 ? "节奏选手"
+      : score < 260 ? "正中高手"
+      : score < 400 ? "捏捏大师"
+      : "正中间之神";
+    document.getElementById("resultTitle").textContent =
+      overBy < 3 && score > 0 ? title + " · 就差一点！" : title;
+    document.getElementById("resultComment").textContent =
+      score === 0 ? pick(failLines.zero)
+      : score < 80 ? pick(failLines.low)
+      : score < 220 ? pick(failLines.mid)
+      : pick(failLines.high);
+    document.getElementById("resultScore").innerHTML = score + "<small> 分</small>";
+    document.getElementById("rCombo").textContent = maxCombo;
+    document.getElementById("rRound").textContent = round;
+    document.getElementById("rBest").textContent = best;
+    document.getElementById("challenge").textContent =
+      "《停在正中间》我停出了 " + score + " 分，你能停得更正吗？";
+    document.getElementById("newBest").classList.toggle("show", isNewBest && maxCombo > 0);
+    verdict.classList.remove("show");
+
+    schedule(function () {
+      if (state !== "over") return;
+      app.classList.add("over");
+      result.classList.add("show");
+      titleBlock.style.visibility = "hidden";
+    }, 420);
+
+    bigBtn.textContent = "再来一局";
+    bigBtn.classList.remove("playing");
+    bigBtn.classList.add("restart");
+    hint.textContent = "点任意处，立刻重开";
+    updateHUD();
+  }
+
+  /* ---------- 输入：点任意处 ---------- */
+  function pressButtonVisual() {
+    bigBtn.classList.remove("rebound");
+    bigBtn.classList.add("pressed");
+    setTimeout(function () {
+      bigBtn.classList.remove("pressed");
+      restartAnim(bigBtn, "rebound");
+    }, 110);
+  }
+
+  function handleTap() {
+    if (paused) resumeGame(true); // 能点按即在前台
+    var now = Date.now();
+    if (now - lastTapAt < 200) return; // 防连点误触发多个状态
+    lastTapAt = now;
+    userInteracted = true;
+    ensureAudio();
+    if (state === "idle") { pressButtonVisual(); startGame(); }
+    else if (state === "playing") {
+      if (now - restartAt < 450) return; // 同一次点按不能既重开又停下
+      pressButtonVisual(); stopBlob();
+    }
+    else if (state === "over") {
+      if (!canRestart && Date.now() - overAt < 550) return; // 防误触，先看清分数
+      restartAt = now;
+      pressButtonVisual(); startGame();
+    }
+    // hit 状态的短暂停顿里忽略点按
+  }
+
+  app.addEventListener("pointerdown", function (e) {
+    if (e.target === soundBtn) return;
+    e.preventDefault();
+    if (activePointerId !== null && e.pointerId !== activePointerId &&
+        Date.now() - activePointerAt < 700) return; // 多指只算第一指（过期记录不拦新点按）
+    // 同一次点按若再合成另一种指针事件（同位置、紧随其后），只算第一次：
+    // 避免“重开”后立刻被合成事件停下判失误
+    if (e.pointerType && lastPtrType && e.pointerType !== lastPtrType &&
+        Date.now() - lastPtrAt < 700 &&
+        Math.abs(e.clientX - lastPtrX) < 28 && Math.abs(e.clientY - lastPtrY) < 28) {
+      return;
+    }
+    lastPtrAt = Date.now(); lastPtrType = e.pointerType || "";
+    lastPtrX = e.clientX; lastPtrY = e.clientY;
+    // 点任意处都有效：抖音自身的按钮会拦截自己的点按，不会传到游戏里
+    activePointerId = e.pointerId;
+    activePointerAt = Date.now();
+    handleTap();
+  });
+  function clearPointer(e) {
+    if (e.pointerId === activePointerId) activePointerId = null;
+  }
+  window.addEventListener("pointerup", clearPointer);
+  window.addEventListener("pointercancel", clearPointer);
+  // 防页面滚动、双击缩放、下拉刷新
+  document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+  document.addEventListener("dblclick", function (e) { e.preventDefault(); });
+  // 按钮本身只做视觉反馈，逻辑由整屏 pointerdown 统一处理，避免重复触发
+  bigBtn.addEventListener("click", function (e) { e.preventDefault(); });
+  soundBtn.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+  soundBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    userInteracted = true;
+    soundOn = !soundOn;
+    soundBtn.textContent = soundOn ? "声音：开" : "声音：关";
+    if (soundOn) squishSound(520);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.code === "Space" || e.code === "Enter") {
+      if (e.repeat) return;
+      e.preventDefault();
+      handleTap();
+    }
+  });
+  document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+  /* ---------- 主循环 ---------- */
+  var lastT = performance.now();
+  function frame(now) {
+    if (paused) { // 后台冻结，回来不跳帧、不误判
+      lastT = now;
+      requestAnimationFrame(frame);
+      return;
+    }
+    var dt = Math.min((now - lastT) / 1000, 0.05);
+    lastT = now;
+    if (state === "playing" || state === "idle") {
+      var v = state === "idle" ? 34 : speed();
+      pos += dir * v * dt;
+      if (pos >= 100) { pos = 100 - (pos - 100); dir = -1; }
+      if (pos <= 0)   { pos = -pos; dir = 1; }
+      blob.style.left = visualPos() + "%";
+      // 跑动时轻微拉伸，像被捏着的小团子（挤压动画期间不覆盖）
+      if (!blob.classList.contains("squash")) {
+        var stretch = state === "idle" ? 0.04 : Math.min(v / 900, 0.16);
+        blob.style.transform = "scale(" + (1 + stretch) + "," + (1 - stretch * 0.7) + ") rotate(" + dir * stretch * 22 + "deg)";
+      }
+    } else {
+      blob.style.left = visualPos() + "%";
+    }
+    requestAnimationFrame(frame);
+  }
+  blob.addEventListener("animationend", function () {
+    blob.classList.remove("squash");
+    blob.style.transform = "";
+  });
+  track.addEventListener("animationend", function () { track.classList.remove("squash", "shake"); });
+  target.addEventListener("animationend", function () { target.classList.remove("squash"); });
+
+  startGame(true);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
